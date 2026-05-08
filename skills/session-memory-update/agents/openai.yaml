@@ -1,0 +1,4 @@
+interface:
+  display_name: "Session Memory Update"
+  short_description: "Capture durable project learning after a work session"
+  default_prompt: "Use $session-memory-update to decide what project knowledge should be updated after this work session, then update only the necessary durable files."

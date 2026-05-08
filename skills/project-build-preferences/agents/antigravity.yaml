@@ -1,0 +1,4 @@
+interface:
+  display_name: "Project Build Preferences"
+  short_description: "Workflow for Angular/NestJS/CDP conventions"
+  default_prompt: "Use the project-build-preferences workflow to scaffold or update my Angular/NestJS/CDP browser-control project using my preferred conventions."

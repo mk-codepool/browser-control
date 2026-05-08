@@ -1,0 +1,317 @@
+<main class="shell">
+  <header class="top-bar">
+    <div>
+      <p class="eyebrow">Browser Control</p>
+      <h1>Remote browser view</h1>
+    </div>
+
+    <nav class="top-actions" aria-label="Developer tools">
+      <button
+        type="button"
+        class="top-icon-button"
+        title="Show Webwise analyzer output"
+        aria-label="Show Webwise analyzer output"
+        [disabled]="(pageAnalysisLoading$ | async) === true"
+        (click)="openPageAnalysis()"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 3h10l5 5v13H4V3Zm9 2H6v14h11V9h-4V5Zm-4 7h6v2H9v-2Zm0 4h5v2H9v-2Zm0-8h2v2H9V8Z" />
+        </svg>
+      </button>
+      <a href="http://localhost:3000/api/docs" target="_blank" rel="noreferrer" title="Open backend API docs">API</a>
+      <a href="http://localhost:3000/api/health" target="_blank" rel="noreferrer" title="Open backend health endpoint">Health</a>
+    </nav>
+  </header>
+
+  <section class="columns-container" aria-label="Browser control dashboard">
+    @if (browserStream$ | async; as stream) {
+      <section class="dashboard-column browser-column" aria-label="Browser screencast">
+        <section class="browser-chrome" aria-label="Controlled browser state">
+          <div class="browser-tab-strip" aria-label="Browser tabs">
+            @if (stream.targets.length > 0) {
+              @for (target of stream.targets; track trackBrowserTab($index, target)) {
+                <article
+                  class="browser-tab"
+                  [class.active]="target.active || target.id === stream.targetId"
+                  [title]="getBrowserTabTooltip(target)"
+                >
+                  <span class="browser-tab-index">{{ $index + 1 }}</span>
+                  <span class="browser-tab-text">
+                    <strong>{{ getBrowserTabTitle(target) }}</strong>
+                    <span>{{ getBrowserTabSubtitle(target) }}</span>
+                  </span>
+                </article>
+              }
+            } @else {
+              <article class="browser-tab active" title="Waiting for a browser tab">
+                <span class="browser-tab-index">1</span>
+                <span class="browser-tab-text">
+                  <strong>Waiting</strong>
+                  <span>about:blank</span>
+                </span>
+              </article>
+            }
+          </div>
+
+          <div class="browser-address-row" aria-label="Browser address">
+            <div class="browser-navigation-preview" aria-hidden="true">
+              <span class="browser-nav-icon">
+                <svg viewBox="0 0 24 24">
+                  <path d="M15.4 5 8.4 12l7 7L14 20.4 5.6 12 14 3.6 15.4 5Z" />
+                </svg>
+              </span>
+              <span class="browser-nav-icon">
+                <svg viewBox="0 0 24 24">
+                  <path d="m8.6 5 7 7-7 7L10 20.4l8.4-8.4L10 3.6 8.6 5Z" />
+                </svg>
+              </span>
+              <span class="browser-nav-icon">
+                <svg viewBox="0 0 24 24">
+                  <path d="M17.7 6.3A8 8 0 1 0 20 12h-2a6 6 0 1 1-1.8-4.3L13 11h8V3l-3.3 3.3Z" />
+                </svg>
+              </span>
+            </div>
+
+            <div class="browser-address-field" [title]="getAddressTooltip(stream)" aria-readonly="true">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 2.5a9.5 9.5 0 1 0 0 19 9.5 9.5 0 0 0 0-19Zm6.9 8.5h-3.2a14 14 0 0 0-1.1-5 7.6 7.6 0 0 1 4.3 5ZM12 4.5c.8 1 1.5 3.2 1.7 6.5h-3.4c.2-3.3.9-5.5 1.7-6.5ZM4.7 13h3.6a14.3 14.3 0 0 0 1.1 5.2A7.5 7.5 0 0 1 4.7 13Zm3.6-2H5.1a7.6 7.6 0 0 1 4.3-5 14 14 0 0 0-1.1 5Zm3.7 8.5c-.8-1-1.5-3.3-1.7-6.5h3.4c-.2 3.2-.9 5.5-1.7 6.5Zm2.6-1.3a14.3 14.3 0 0 0 1.1-5.2h3.6a7.5 7.5 0 0 1-4.7 5.2Z" />
+              </svg>
+              <span>{{ getAddressLabel(stream) }}</span>
+            </div>
+          </div>
+        </section>
+
+        <section
+          #browserView
+          class="browser-view"
+          tabindex="0"
+          [class.empty]="!stream.frame"
+          (contextmenu)="$event.preventDefault()"
+          (pointerdown)="onPointerDown($event)"
+          (pointerup)="onPointerUp($event)"
+          (pointermove)="onPointerMove($event)"
+          (wheel)="onWheel($event)"
+          (keydown)="onKeyDown($event)"
+          (keyup)="onKeyUp($event)"
+        >
+          @if (stream.frame) {
+            <img [src]="stream.frame.dataUrl" alt="Live Chrome screencast frame" draggable="false" />
+            @if (agentCursor$ | async; as agentCursor) {
+              <div
+                class="agent-cursor"
+                [class.visible]="agentCursor.visible"
+                [class.clicking]="agentCursor.clicking"
+                [style.transform]="'translate3d(' + agentCursor.x + 'px, ' + agentCursor.y + 'px, 0)'"
+                aria-hidden="true"
+              >
+                <span class="agent-cursor-click-ring"></span>
+                <span class="agent-cursor-pointer"></span>
+              </div>
+            }
+          } @else {
+            <div class="empty-view">
+              <span>{{ stream.connection }}</span>
+            </div>
+          }
+        </section>
+
+        @if (status$ | async; as status) {
+          <section class="browser-meta" aria-label="Browser metadata">
+            <div
+              class="health-chip"
+              [class.ready]="getSystemTone(stream, status) === 'ready'"
+              [class.warning]="getSystemTone(stream, status) === 'warning'"
+              [class.error]="getSystemTone(stream, status) === 'error'"
+              [title]="getSystemTooltip(stream, status)"
+            >
+              <svg class="meta-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 2.5a9.5 9.5 0 1 0 0 19 9.5 9.5 0 0 0 0-19Zm4.3 7.2-5 5a1 1 0 0 1-1.4 0l-2.2-2.2 1.4-1.4 1.5 1.5 4.3-4.3 1.4 1.4Z" />
+              </svg>
+              <span>{{ getSystemLabel(stream, status) }}</span>
+            </div>
+
+            <dl class="meta-grid">
+              <div class="meta-item" [title]="getTargetTooltip(stream)">
+                <dt>
+                  <svg class="meta-icon" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M4 5.5C4 4.7 4.7 4 5.5 4h13c.8 0 1.5.7 1.5 1.5v10c0 .8-.7 1.5-1.5 1.5h-13c-.8 0-1.5-.7-1.5-1.5v-10Zm2 .5v9h12V6H6Zm3 13h6v1.5H9V19Z" />
+                  </svg>
+                  <span>Target</span>
+                </dt>
+                <dd>{{ stream.targetTitle ?? 'Waiting' }}</dd>
+              </div>
+
+              <div class="meta-item" [title]="getSiteTooltip(stream)">
+                <dt>
+                  <svg class="meta-icon" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M12 2.5a9.5 9.5 0 1 0 0 19 9.5 9.5 0 0 0 0-19Zm6.9 8.5h-3.2a14 14 0 0 0-1.1-5 7.6 7.6 0 0 1 4.3 5ZM12 4.5c.8 1 1.5 3.2 1.7 6.5h-3.4c.2-3.3.9-5.5 1.7-6.5ZM4.7 13h3.6a14.3 14.3 0 0 0 1.1 5.2A7.5 7.5 0 0 1 4.7 13Zm3.6-2H5.1a7.6 7.6 0 0 1 4.3-5 14 14 0 0 0-1.1 5Zm3.7 8.5c-.8-1-1.5-3.3-1.7-6.5h3.4c-.2 3.2-.9 5.5-1.7 6.5Zm2.6-1.3a14.3 14.3 0 0 0 1.1-5.2h3.6a7.5 7.5 0 0 1-4.7 5.2Z" />
+                  </svg>
+                  <span>Site</span>
+                </dt>
+                <dd>{{ getSiteLabel(stream) }}</dd>
+              </div>
+
+              <div class="meta-item" [title]="getFrameTooltip(stream)">
+                <dt>
+                  <svg class="meta-icon" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M5 4h14c.6 0 1 .4 1 1v14c0 .6-.4 1-1 1H5c-.6 0-1-.4-1-1V5c0-.6.4-1 1-1Zm1 2v12h12V6H6Zm2 2h8v2H8V8Zm0 4h5v2H8v-2Z" />
+                  </svg>
+                  <span>Frame</span>
+                </dt>
+                <dd>{{ getFrameLabel(stream) }}</dd>
+              </div>
+            </dl>
+          </section>
+        }
+      </section>
+
+      <section class="dashboard-column webwise-agent-column" aria-label="Webwise Agent panel">
+        <app-webwise-agent [currentFrame]="stream.frame" (toolCallsCompleted)="onAgentToolCallsCompleted($event)" />
+      </section>
+    }
+  </section>
+
+  @if ((pageAnalysisModalOpen$ | async) === true) {
+    <div
+      class="analysis-modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Webwise analyzer output"
+      tabindex="-1"
+      (click)="closePageAnalysis()"
+      (keydown)="onPageAnalysisKeydown($event)"
+    >
+      <section class="analysis-modal" (click)="$event.stopPropagation()">
+        <header class="analysis-modal-header">
+          <div>
+            <p class="eyebrow">Analyzer</p>
+            <h2>Webwise Page Analysis</h2>
+          </div>
+
+          <button
+            type="button"
+            class="top-icon-button"
+            title="Close analyzer output"
+            aria-label="Close analyzer output"
+            (click)="closePageAnalysis()"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m6.4 5 5.6 5.6L17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6l5.6-5.6L5 6.4 6.4 5Z" />
+            </svg>
+          </button>
+        </header>
+
+        <div class="analysis-modal-body">
+          @if ((pageAnalysisLoading$ | async) === true) {
+            <div class="analysis-state">Analyzing page...</div>
+          }
+
+          @if (pageAnalysisError$ | async; as pageAnalysisError) {
+            <div class="analysis-error">{{ pageAnalysisError }}</div>
+          }
+
+          @if (pageAnalysis$ | async; as analysis) {
+            <section class="analysis-summary" aria-label="Analyzer summary">
+              <div>
+                <span>Title</span>
+                <strong>{{ analysis.title || '(untitled)' }}</strong>
+              </div>
+              <div>
+                <span>URL</span>
+                <strong>{{ analysis.url || '(unknown)' }}</strong>
+              </div>
+              <div>
+                <span>Viewport</span>
+                <strong>{{ analysis.viewport.width }} x {{ analysis.viewport.height }}</strong>
+              </div>
+              <div>
+                <span>Scroll</span>
+                <strong>{{ analysis.viewport.scrollX ?? 0 }} x {{ analysis.viewport.scrollY ?? 0 }}</strong>
+              </div>
+              <div>
+                <span>Source</span>
+                <strong>{{ analysis.source }}</strong>
+              </div>
+              <div>
+                <span>Text hash</span>
+                <strong>{{ analysis.textHash }}</strong>
+              </div>
+              <div>
+                <span>Raw lines</span>
+                <strong>{{ analysis.rawTextLines.length }}</strong>
+              </div>
+              <div>
+                <span>Elements</span>
+                <strong>{{ analysis.memory.embeddedElementCount }} / {{ analysis.elements.length }}</strong>
+              </div>
+              <div>
+                <span>Visible</span>
+                <strong>{{ analysis.visibleElementCount }}</strong>
+              </div>
+              <div>
+                <span>Clickable</span>
+                <strong>{{ analysis.clickableElementCount }}</strong>
+              </div>
+              <div>
+                <span>DOM / AX</span>
+                <strong>{{ analysis.domNodeCount }} / {{ analysis.accessibilityNodeCount }}</strong>
+              </div>
+              <div>
+                <span>Truncated</span>
+                <strong>{{ analysis.textTruncated }}</strong>
+              </div>
+              <div>
+                <span>Seen count</span>
+                <strong>{{ analysis.memory.seenCount }}</strong>
+              </div>
+              <div>
+                <span>Changed</span>
+                <strong>{{ analysis.memory.changedSinceLastAnalysis }}</strong>
+              </div>
+            </section>
+
+            <section class="analysis-section" aria-label="Page Elements">
+              <h3>Elements</h3>
+              <div class="analysis-component-list">
+                @for (element of analysis.elements; track trackPageElement($index, element)) {
+                  <article class="analysis-component">
+                    <header>
+                      <strong>#{{ element.index }} {{ element.tagName }}</strong>
+                      <span>{{ element.role || 'no role' }} - {{ element.isClickable ? 'clickable' : 'passive' }}</span>
+                    </header>
+                    <div class="analysis-meta-line">
+                      {{ element.isVisible === false ? 'hidden' : 'visible' }} -
+                      {{ element.isInViewport ? 'in viewport' : 'off viewport' }} - depth {{ element.depth ?? 0 }}
+                    </div>
+                    <div class="analysis-meta-line">{{ element.heading || element.label || element.key }}</div>
+                    @if (element.href) {
+                      <div class="analysis-meta-line" style="word-break: break-all;">href: {{ element.href }}</div>
+                    }
+                    @if (getPageElementScreenshotDataUrl(element); as screenshotDataUrl) {
+                      <figure class="analysis-chunk-image">
+                        <img [src]="screenshotDataUrl" [alt]="'Screenshot chunk ' + element.index" loading="lazy" />
+                      </figure>
+                    }
+                    <div class="analysis-meta-line" style="font-style: italic;">{{ element.semanticText }}</div>
+                    @if (element.textLines.length > 0) {
+                      <ul>
+                        @for (line of element.textLines; track trackTextLine($index)) {
+                          <li>{{ line }}</li>
+                        }
+                      </ul>
+                    }
+                  </article>
+                }
+              </div>
+            </section>
+
+            <section class="analysis-section" aria-label="Raw analyzer object">
+              <h3>Raw Object</h3>
+              <pre>{{ formatAnalysisJson(analysis) }}</pre>
+            </section>
+          }
+        </div>
+      </section>
+    </div>
+  }
+</main>
